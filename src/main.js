@@ -413,7 +413,7 @@ const TG=(curve,...args)=>{const g=new THREE.TubeGeometry(curve,...args);g.userD
 const casingMat=()=>new THREE.MeshBasicMaterial({color:0x000000});
 const dotGeo=new THREE.SphereGeometry(1,12,8);
 // soft neon halo around a line: additive, brightest down the middle of the tube and fading to nothing at its edges
-const glowMat=col=>{const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false});
+const glowMat=col=>{const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.15,blending:THREE.AdditiveBlending,depthWrite:false});
  // gR (distance from the Abyss) thins the glow in the crowded middle, where every line converges
  m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 gN;\nvarying vec3 gV;\nvarying float gR;').replace('#include <begin_vertex>','#include <begin_vertex>\ngN=normalMatrix*normal;\ngV=-(modelViewMatrix*vec4(transformed,1.0)).xyz;\ngR=length(transformed.xz);');
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 gN;\nvarying vec3 gV;\nvarying float gR;').replace('#include <opaque_fragment>','diffuseColor.a*=pow(abs(dot(normalize(gN),normalize(gV))),2.2)*mix(.3,1.,smoothstep(8.,32.,gR));\n#include <opaque_fragment>');};
@@ -422,15 +422,15 @@ for(const L of LINES){
  LAY='lines';OWN=L.id;
  const {pts,endDeg}=lineFull(L);L.pts=pts;LMAP[L.id]=L;
  const curve=new THREE.CatmullRomCurve3(pts);
- const m=new THREE.Mesh(TG(curve,420,.24,8),mat(L.col,.55));root.add(gate(m,L.ch));
+ const m=new THREE.Mesh(TG(curve,420,.24,8),mat(L.col,.4));root.add(gate(m,L.ch));
  if(!GUESS['L:'+L.id])root.add(gate(new THREE.Mesh(TG(curve,220,.95,6),glowMat(L.col)),L.ch));
  const h=new THREE.Mesh(TG(curve,140,.9,5),hitMat);h.userData.sel='L:'+L.id;root.add(gate(h,L.ch));pick.push(h);
  const p435=pts[pts.length-1];L.end=pol(PIT-.05,endDeg,L.ye);
  const tail=new THREE.CatmullRomCurve3([p435,pol(6.9,endDeg,(p435.y+L.ye)/2),L.end]);
  root.add(gate(new THREE.Mesh(TG(tail,20,.2,8),mat(L.col,.5)),Math.max(L.ch,15)));
  LAY='dots';
- for(const[kind,ns,col,r,ch]of[['five',Array.from({length:84},(_,i)=>15+i*5).filter(n=>![12,24,36,48,72].includes(n)),L.col,.3,2],['stair',[12,24,36,48,72],'#ffd400',.5,2],['term',[433,435],'#ec2a23',.45,5]]){
-  const im=new THREE.InstancedMesh(dotGeo,kind==='five'?new THREE.MeshStandardMaterial({color:'#ffffff',emissive:col,emissiveIntensity:.55,roughness:.4}):mat(col,.7),ns.length);
+ for(const[kind,ns,col,r,ch]of[['five',Array.from({length:84},(_,i)=>15+i*5).filter(n=>![12,24,36,48,72].includes(n)),L.col,.3,2],['stair',[12,24,36,48,72],'#e9eef2',.5,2],['term',[433,435],'#ec2a23',.45,5]]){
+  const im=new THREE.InstancedMesh(dotGeo,kind==='five'?new THREE.MeshStandardMaterial({color:'#d8d8d8',emissive:col,emissiveIntensity:.3,roughness:.5}):mat(col,.7),ns.length);
   ns.forEach((n,i)=>{const q=pts[n-11];im.setMatrixAt(i,new THREE.Matrix4().makeScale(r,r,r).setPosition(q.x,q.y,q.z));});
   im.userData.dots={line:L.id,ns,kind};root.add(gate(im,Math.max(L.ch,ch)));pick.push(im);}
  LAY='lines';
@@ -507,9 +507,9 @@ LAY='rings';OWN=null;
 /* stairwell + terminus rings */
 for(const[n,ch,txt,notes]of RINGS){
  const r=rn(n),g=new THREE.BufferGeometry().setFromPoints(Array.from({length:181},(_,i)=>pol(r,i*2,-6)));
- const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:n>400?0xec2a23:0xffd400,dashSize:1.2,gapSize:1,transparent:true,opacity:.6}));l.computeLineDistances();root.add(gate(l,ch));
+ const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:n>400?0xec2a23:0x8fa0ab,dashSize:1.2,gapSize:1,transparent:true,opacity:n>400?.45:.32}));l.computeLineDistances();root.add(gate(l,ch));
  label(txt,'ring',pol(r,n===435?-72:-100,-6),ch);
- const id='R:'+n;sel[id]={title:'Every station '+n,kind:'Applies on every colored line',ch,notes:[[ch,n>400?'Same number on every line.':'Stairwell station on every colored line.'],...notes],col:'#ffd400',pos:()=>pol(r,-100,-6)};
+ const id='R:'+n;sel[id]={title:'Every station '+n,kind:'Applies on every colored line',ch,notes:[[ch,n>400?'Same number on every line.':'Stairwell station on every colored line.'],...notes],col:n>400?'#ec2a23':'#e9eef2',pos:()=>pol(r,-100,-6)};
  const h=new THREE.Mesh(new THREE.TorusGeometry(r,.8,4,90),hitMat);h.rotation.x=Math.PI/2;h.position.y=-6;h.userData.sel=id;root.add(gate(h,ch));pick.push(h);
 }
 
@@ -530,7 +530,7 @@ for(const L of'ABCDEFGHIJKLMNOPQ'){
 
 LAY='hub';
 for(const L of LINES){OWN=L.id;const a=nodePos('S60'),b=L.pts[60-11],mid=a.clone().lerp(b,.5).add(V(0,3,0));
- const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(a,mid,b).getPoints(40)),new THREE.LineBasicMaterial({color:L.col,transparent:true,opacity:.4}));root.add(gate(l,Math.max(L.ch,18)));}
+ const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(a,mid,b).getPoints(40)),new THREE.LineBasicMaterial({color:L.col,transparent:true,opacity:.18}));root.add(gate(l,Math.max(L.ch,18)));}
 OWN=null;
 LAY='links';
 /* links (portals, conveyor) */
@@ -565,13 +565,20 @@ LAY='base';
 const trailGeo=pts=>{const a=new Float32Array(pts.length*3);pts.forEach((p,i)=>{a[i*3]=p.x;a[i*3+1]=p.y;a[i*3+2]=p.z;});const g=new LineGeometry();g.setPositions(a);return g;};
 function setTrail(o,pts){o.trail.material.linewidth=PL.on?3.5:2;o.trail.geometry.dispose();o.trail.geometry=trailGeo(pts);o.trail.computeLineDistances();}
 const pin=new THREE.ConeGeometry(.9,2.2,14);pin.rotateX(Math.PI);pin.translate(0,1.1,0);
-const crewObjs=CREW.map(C=>{const g=new THREE.Group();const m=new THREE.Mesh(pin,mat(C.col,.9));const s=new THREE.Mesh(sphere,mat(C.col,.9));s.scale.setScalar(C.big?1.1:.8);s.position.y=2.6;g.add(m,s);g.scale.setScalar(C.big?1.15:.85);root.add(g);
+// a soft black disc behind each crew pin, so it reads against bright lines
+const haloTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0,'rgba(0,0,0,.92)');gr.addColorStop(.55,'rgba(0,0,0,.8)');gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
+const onTop=(o,ro)=>{o.renderOrder=ro;const m=o.material;m.depthTest=false;m.depthWrite=false;m.transparent=true;return o;};
+const crewObjs=CREW.map(C=>{const g=new THREE.Group();const m=onTop(new THREE.Mesh(pin,mat(C.col,.75)),22);const s=onTop(new THREE.Mesh(sphere,mat(C.col,.75)),23);s.scale.setScalar(C.big?1.1:.8);s.position.y=2.6;
+ const halo=onTop(new THREE.Sprite(new THREE.SpriteMaterial({map:haloTex})),20);halo.scale.setScalar(C.big?5.2:4);halo.position.y=2;
+ const rim=onTop(new THREE.Mesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff})),21);rim.scale.setScalar((C.big?1.1:.8)*1.2);rim.position.y=2.6;s.userData.rim=rim;
+ g.add(halo,rim,m,s);g.scale.setScalar(C.big?1.15:.85);root.add(g);
  const d=document.createElement('div');d.className='lbl crew';d.textContent=C.name;d.style.background=C.col;if(C.id==='carl'){d.style.color='#000';d.style.borderColor='#000';}const lo=new CSS2DObject(d);lo.position.y=4.2;g.add(lo);
  const trail=new Line2(trailGeo([V(0,0,0),V(0,0,0)]),new LineMaterial({color:C.col,linewidth:3.5,dashed:true,dashSize:1,gapSize:.55,transparent:true,opacity:.95}));trail.userData.noWarp=1;trail.frustumCulled=false;trail.computeLineDistances();root.add(trail);
  const h=new THREE.Mesh(sphere,hitMat);h.scale.setScalar(2.4);h.position.y=3;h.userData.sel='C:'+C.id;g.add(h);pick.push(h);
  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.7,.1,6,32),new THREE.MeshBasicMaterial({color:C.col,transparent:true,opacity:.9}));ring.rotation.x=Math.PI/2;ring.position.y=-.4;g.add(ring);
  sel['C:'+C.id]={title:C.name,kind:C.party?'When they split from Carl':'Where they go',ch:C.from||C.wps[0][0],col:C.col,notes:C.notes||C.wps.map(w=>[w[0],w[2]]),pos:()=>g.position};
- return {C,g,lo,trail,h,ring};});
+ return {C,g,lo,trail,h,ring,head:s,rim};});
 
 /* ---------- scaled-distance warp ---------- */
 const _v=new THREE.Vector3(),_m=new THREE.Matrix4(),_mi=new THREE.Matrix4();
@@ -889,7 +896,7 @@ function fillCrew(){const lim=limitCh(),opts=CREW.filter(C=>(C.from||C.wps[0][0]
  if(!opts.some(o=>o[0]===PL.mode))PL.mode='carl';pcrew.innerHTML=opts.map(([v,t])=>'<option value="'+v+'"'+(v===PL.mode?' selected':'')+'>'+esc(t)+'</option>').join('');}
 function restart(play){buildSteps();if(!PL.steps.length){pcap.textContent='Nothing to play yet.';return;}apply();jumpTo(0);PL.playing=play;setPlayBtn();}
 function openPlayer(){PL.on=true;PL.userCh=CH;current='';pb.hidden=false;stage.classList.add('playing');document.body.classList.add('playing');fillCrew();restart(true);document.getElementById('bPlay').textContent='Stop';}
-function closePlayer(){PL.on=false;PL.lit=null;PL.trails={};PL.playing=false;PL.segs=null;pb.hidden=true;stage.classList.remove('playing');document.body.classList.remove('playing');document.getElementById('bPlay').textContent='Play';for(const o of crewObjs){o.g.children[1].position.y=2.6;o.ring.scale.setScalar(1);}CH=PL.userCh;NEWFROM=CH-1;apply();}
+function closePlayer(){PL.on=false;PL.lit=null;PL.trails={};PL.playing=false;PL.segs=null;pb.hidden=true;stage.classList.remove('playing');document.body.classList.remove('playing');document.getElementById('bPlay').textContent='Play';for(const o of crewObjs){o.head.position.y=2.6;o.rim.position.y=2.6;o.ring.scale.setScalar(1);}CH=PL.userCh;NEWFROM=CH-1;apply();}
 document.getElementById('bPlay').onclick=()=>PL.on?closePlayer():openPlayer();
 document.getElementById('pplay').onclick=()=>{if(!PL.playing&&!PL.segs&&PL.i+1>=PL.steps.length)jumpTo(0);PL.playing=!PL.playing;setPlayBtn();inval();};
 document.getElementById('pprev').onclick=()=>{PL.playing=false;setPlayBtn();jumpTo(Math.max(0,PL.i-1));};
@@ -908,13 +915,26 @@ function playTick(t){const dt=Math.min(.1,(t-lastT)/1000);lastT=t;if(!PL.on||!PL
  const fp=focusPin();if(PL.follow&&!anim&&fp)followTo(fp,true);
  if(PL.u>=1){for(const sg of PL.segs)PL.trails[sg.o.C.id]=(PL.trails[sg.o.C.id]||[]).concat(sg.pts);PL.segs=null;PL.dwell=0;if(PARTY.has(PL.mode))partyVis(apartStep(PL.i));}
  return true;}
+// crew pins keep a readable size when zoomed out, and stay upright on the flat map
+const _wp=new THREE.Vector3();
+function scalePins(){const fy=1/root.scale.y;for(const o of crewObjs){if(!o.g.visible)continue;o.g.getWorldPosition(_wp);
+ const s=(o.C.big?1.15:.85)*Math.min(2.4,Math.max(1,camera.position.distanceTo(_wp)/60));o.g.scale.set(s,s*fy,s);}}
+// station labels sit on top of the 3D map, so fade any that would cover a crew pin
+const _sp=new THREE.Vector3();
+function declutter(){const box=stage.getBoundingClientRect(),pins=[];
+ for(const o of crewObjs){if(!o.g.visible)continue;o.head.getWorldPosition(_sp).project(camera);if(_sp.z>1)continue;
+  pins.push([box.left+(_sp.x+1)/2*box.width,box.top+(1-_sp.y)/2*box.height]);}
+ for(const el of document.querySelectorAll('#labels .lbl:not(.crew):not(.unote)')){let hit=false;
+  if(pins.length&&el.style.display!=='none'){const b=el.getBoundingClientRect();
+   for(const[x,y]of pins){const dx=x-Math.max(b.left,Math.min(x,b.right)),dy=y-Math.max(b.top,Math.min(y,b.bottom));if(dx*dx+dy*dy<26*26){hit=true;break;}}}
+  if(el.classList.contains('under')!==hit)el.classList.toggle('under',hit);}}
 function tick(t){
  const playing=playTick(t),fading=fadeStep(t);
  if(anim){const k=Math.min(1,(t-anim.t0)/700),e=k<.5?2*k*k:1-(-2*k+2)**2/2;controls.target.lerpVectors(anim.a,anim.b,e);camera.position.lerpVectors(anim.ca,anim.cb,e);if(k>=1)anim=null;needs=true;}
  const moved=controls.update();
  const pulsing=pulseStep(t);
- if(playing&&!still)for(const o of ctrlObjs()){o.g.children[1].position.y=2.6+Math.sin(t/300+o.C.id.length)*.35;o.ring.scale.setScalar(1+.14*Math.sin(t/260+o.C.id.length));}
- if(moved||needs||playing||pulsing||fading){renderer.render(scene,camera);css.render(scene,camera);needs=false;}
+ if(playing&&!still)for(const o of ctrlObjs()){{const y=2.6+Math.sin(t/300+o.C.id.length)*.35;o.head.position.y=y;o.rim.position.y=y;}o.ring.scale.setScalar(1+.14*Math.sin(t/260+o.C.id.length));}
+ if(moved||needs||playing||pulsing||fading){scalePins();renderer.render(scene,camera);css.render(scene,camera);declutter();needs=false;}
  requestAnimationFrame(tick);
 }
 document.getElementById('load').remove();
