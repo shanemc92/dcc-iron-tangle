@@ -370,6 +370,21 @@ const PARTY=new Set(['carl','dk']);
 {const notes=[],seen=new Set();for(const w of CARL.wps)if(w[3]&&!seen.has(w[3].cap)){seen.add(w[3].cap);notes.push([w[0],w[3].cap]);}
  CREW.splice(1,0,{id:'dk',name:'Donut & Katia',col:DKC,party:1,from:14,notes,wps:CARL.wps.map(w=>[w[0],dkRef(w),w[3]?w[3].cap:w[2]])});}
 const partyName=apart=>apart?'Carl':'Carl, Donut & Katia';
+/* station numbers that mean the same thing on every colored line (Rules tab cheat sheet) */
+const NUMS=[
+ {k:'10',lab:'10',ch:5,notes:[[5,'The trainyard. Crews black out at 435 and wake at station 10 to start the next run (Vernon).']]},
+ {k:'11',lab:'11',ch:2,notes:[[2,'The first stop. Every colored line runs from 11 up to 435, one way only.']]},
+ {k:'stair',lab:'12 24 36 48 72',ch:2,notes:[[2,'Stairwell stations, on every colored line.'],[18,'Each is a warehouse-size cave with five stairwells in a ring and ten exits down to the platforms.']]},
+ {k:'xfer',lab:'Primes',ch:9,notes:[[9,'Every transfer station number is a prime (Elle), and every transfer has a saferoom. Lights up the transfers known so far.']]},
+ {k:'five',lab:'Ends in 0 or 5',ch:4,notes:[[4,'Mob stops: the monsters get off every fifth stop (Hekla).'],[12,'Each has a drug den where monsters collect their sedative.']]},
+ {k:'60',lab:'60',ch:18,notes:[[18,'The employee hub. Every colored line\'s 60 was meant to link up here, along with the Homeward Bound.']]},
+ {k:'75',lab:'75',ch:25,notes:[[25,'The maintenance hub: a small yard of interdiction carts, workshops and a bar.'],[26,'Growler Gary says it services over a hundred lines.']]},
+ {k:'433',lab:'433',ch:5,notes:[[5,'The last transit hub, where staff tell passengers to get off (Vernon).'],[17,'Six station mimics wait among the 433s (Madison).']]},
+ {k:'434',lab:'434',ch:5,notes:[[5,'Out of service (Vernon).'],[11,'Barren (Gore-Gore).']]},
+ {k:'435',lab:'435',ch:5,notes:[[5,'The end of every line. Crews black out here and wake at station 10.'],[11,'Staff get off here and the engine goes on alone through the abyss gate.']]},
+ {k:'436',lab:'436',ch:4,notes:[[4,'One past the end, at the top of the Nightmare\'s figure-8.'],[15,'Abyss Station.'],[20,'Carl: where the named lines go.']]}
+];
+var HLNUM=null;
 /* ---------- scene ---------- */
 const stage=document.getElementById('stage');
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -647,9 +662,31 @@ function apply(){
  document.getElementById('ptrail').checked=!!VIEW.trails;
  for(const o of crewObjs){if(PL&&PL.on&&ctrlObjs().includes(o)){o.trail.visible=!!VIEW.trails&&o.g.visible;continue;}if(o.C.id==='carl'){o.lo.element.textContent=sel['C:carl'].title=partyName(apartAt(CH));}const w=crewAt(o.C);const on=w.length>0&&!!VIEW.crew&&!hiddenCrew.has(o.C.id);o.g.visible=on;o.lo.visible=on;o.trail.visible=on&&!!VIEW.trails;o.h.userData.off=!on;
   if(on){const pts=w.map(x=>W(ref(x[1])).add(V(0,.4,0)));o.g.position.copy(pts[pts.length-1]);setTrail(o,pts.length>1?pts:[pts[0],pts[0]]);}}
- syncNotes();
+ syncNotes();refreshHL();if(keyp&&!keyp.hidden)keyp.querySelector('ul').innerHTML=keyHTML();
  render();inval();
 }
+/* station-number highlight: white rings on every place that number means */
+let hlMesh=null;
+const hlGeo=new THREE.TorusGeometry(1.15,.17,6,28);hlGeo.rotateX(Math.PI/2);
+const hlMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.95,depthTest:false,depthWrite:false});
+function numSpots(k){const out=[],lines=VIEW.lines===0?[]:LINES.filter(L=>L.ch<=CH&&!hiddenLines.has(L.id));
+ const at=a=>{for(const L of lines)for(const n of a)out.push(L.pts[n-11]);};
+ if(k==='10'){for(const y in YARDS)if(YARDS[y][0]<=CH)out.push(yardPos(y));}
+ else if(k==='11')at([11]);
+ else if(k==='stair')at([12,24,36,48,72]);
+ else if(k==='five'){const a=[];for(let n=15;n<=435;n+=5)a.push(n);at(a);}
+ else if(k==='xfer'){for(const id in NODES){const nd=NODES[id];if(nd.ch>CH)continue;let c=0;for(const L of LINES)if(L.ch<=CH&&L.cps.includes(id))c++;if(c>1)out.push(nodePos(id));}}
+ else if(k==='60'||k==='75'){at([+k]);const id='S'+k;if(NODES[id]&&NODES[id].ch<=CH)out.push(nodePos(id));}
+ else if(k==='436'){if(SPECIAL['436'].ch<=CH)out.push(SPECIAL['436'].pos);}
+ else at([+k]);
+ return out;}
+function refreshHL(go){if(hlMesh){root.remove(hlMesh);hlMesh.dispose();hlMesh=null;}
+ const E=HLNUM&&NUMS.find(x=>x.k===HLNUM);if(!E||E.ch>CH){HLNUM=null;inval();return;}
+ const pts=numSpots(HLNUM);if(!pts.length){inval();return;}
+ hlMesh=new THREE.InstancedMesh(hlGeo,hlMat,pts.length);hlMesh.renderOrder=15;hlMesh.userData.noWarp=1;hlMesh.frustumCulled=false;
+ const big=HLNUM==='10'||HLNUM==='436'?2.4:HLNUM==='xfer'?1.7:1.2;pts.forEach((p,i)=>{_m.makeScale(big,big,big).setPosition(W(p).add(V(0,.15,0)));hlMesh.setMatrixAt(i,_m);});root.add(hlMesh);
+ if(go){if(pts.length===1)fly(pts[0],40);else if(camera.position.distanceTo(controls.target)<70)home();}
+ inval();}
 /* your notes: markers on the map */
 const noteMarks=[];
 function syncNotes(){for(const o of noteMarks){root.remove(o);o.element.remove();}noteMarks.length=0;
@@ -681,7 +718,11 @@ function render(){
  }else if(tab==='rules'){
   const BAD={pay:['Pays off','#1f6f6c'],odd:['Doesn\'t add up?','#ec2a23'],gap:['Never explained','#5a544c']};
   const cs=CONT.filter(c=>c[0]<=CH).sort((a,b)=>a[0]-b[0]),ch=CONT.length-cs.length;
-  pane.innerHTML='<h3 style="margin-top:0">How the Tangle works, as learned by '+chName(CH)+'</h3>'+factsHTML(RULES)+
+  const ns=NUMS.filter(x=>x.ch<=CH),nh=NUMS.length-ns.length;
+  pane.innerHTML='<h3 style="margin-top:0">Station numbers</h3><p class="kind">The same on every colored line. Tap one to light it up on the map.</p><ul class="facts nums">'+
+   ns.map(x=>{const t=x.notes.filter(n=>n[0]<=CH).map(n=>n[1]).join(' ');return '<li class="go'+(HLNUM===x.k?' on':'')+'" data-num="'+x.k+'"><span class="nb">'+esc(x.lab)+'</span><span>'+(x.notes.some(n=>isNew(n[0]))?'<i class="nwb">New</i>':'')+esc(t)+'</span></li>';}).join('')+'</ul>'+
+   (HLNUM?'<p><button data-numclear>Clear highlight</button></p>':'')+(nh?'<p class="hid">'+nh+' more unlock in later chapters.</p>':'')+
+   '<h3>How the Tangle works, as learned by '+chName(CH)+'</h3>'+factsHTML(RULES)+
    '<h3>Continuity check</h3><p class="kind">Callbacks that line up, and things that don\'t quite fit, as far as '+chName(CH)+'.</p><ul class="facts">'+
    cs.map(c=>'<li><span class="badge" style="background:'+BAD[c[1]][1]+'">'+BAD[c[1]][0]+'</span><b>'+chName(c[0])+'</b>'+(isNew(c[0])?'<i class="nwb">New</i>':'')+esc(c[2])+'</li>').join('')+'</ul>'+
    (cs.length?'':'<p class="hid">Nothing to flag yet.</p>')+(ch?'<p class="hid">'+ch+' more continuity note'+(ch>1?'s':'')+' unlock later.</p>':'');
@@ -727,7 +768,9 @@ pane.addEventListener('click',e=>{const t=e.target;
  if(t.dataset.flat!==undefined){VIEW.flat=+t.dataset.flat;saveView();apply();return;}
  if(t.dataset.scale!==undefined){VIEW.scaled=+t.dataset.scale;saveView();apply();return;}
  if(t.dataset.all!==undefined){for(const c of pane.querySelectorAll('[data-hl]'))t.dataset.all==='1'?hiddenLines.delete(c.dataset.hl):hiddenLines.add(c.dataset.hl);saveView();apply();return;}
- if(t.dataset.clear!==undefined){current='';apply();return;}});
+ if(t.dataset.clear!==undefined){current='';apply();return;}
+ if(t.dataset.numclear!==undefined){HLNUM=null;refreshHL();render();return;}
+ const nr=t.closest('[data-num]');if(nr){HLNUM=HLNUM===nr.dataset.num?null:nr.dataset.num;refreshHL(true);render();return;}});
 pane.addEventListener('click',e=>{const t=e.target.closest('[data-f]');if(!t)return;const f=t.dataset.f;if(sel[f]){select(f);}else{fly(ref(f));}});
 for(const b of document.querySelectorAll('.tabs button'))b.addEventListener('click',()=>{tab=b.id.slice(2);render();});
 const setCh=v=>{v=Math.max(1,Math.min(35,v));if(v===CH)return;NEWFROM=v>CH?CH:v-1;CH=v;apply();startPulse();};
@@ -742,10 +785,34 @@ function select(id){current=id;tab='info';apply();const s=sel[id];if(s)fly(s.pos
 const homePos=()=>{const a=stage.clientWidth/Math.max(1,stage.clientHeight);return a<.9?V(0,118,88):a<1.3?V(0,94,70):V(0,72,98);};
 const home=()=>{anim={t0:performance.now(),a:controls.target.clone(),b:V(0,-3,0),ca:camera.position.clone(),cb:homePos()};};
 document.getElementById('bReset').onclick=()=>{Object.assign(VIEW,VDEF);hiddenLines.clear();hiddenCrew.clear();labMode=VDEF.lab;current='';Q='';saveView();setLab();apply();home();};
+document.getElementById('bSide').onclick=()=>{if(VIEW.flat){VIEW.flat=0;saveView();apply();}
+ const tg=V(0,-3,0),d=camera.position.clone().sub(controls.target);d.y=0;if(d.lengthSq()<1)d.set(0,0,1);d.normalize();
+ const dist=stage.clientWidth/Math.max(1,stage.clientHeight)<.9?135:98;anim={t0:performance.now(),a:controls.target.clone(),b:tg,ca:camera.position.clone(),cb:tg.clone().add(d.multiplyScalar(dist)).add(V(0,13,0))};};
+/* on-map key: symbols, each shown once the book has introduced it */
+const sv=(w,inner)=>'<svg width="'+w+'" height="18" viewBox="0 0 '+w+' 18" aria-hidden="true">'+inner+'</svg>';
+var KEY=[
+ [1,sv(36,'<path d="M3 9h30" stroke="#e8483a" stroke-width="3.5" stroke-linecap="round"/>'),'Colored line, running up from 11 towards the Abyss'],
+ [2,sv(36,'<path d="M3 9h30" stroke="#5aa1e6" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="9" r="3.4" fill="#d8d8d8"/>'),'Every fifth station, boxed on the line map'],
+ [2,sv(36,'<circle cx="18" cy="9" r="7.5" fill="none" stroke="#8fa0ab" stroke-width="1.4" stroke-dasharray="3 2.4"/><circle cx="18" cy="9" r="4.2" fill="#e9eef2"/>'),'Stairwell station: 12, 24, 36, 48, 72'],
+ [1,sv(36,'<circle cx="18" cy="9" r="6.5" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="18" cy="9" r="3.6" fill="#fff"/>'),'Named or transfer station'],
+ [5,sv(36,'<circle cx="18" cy="9" r="4.4" fill="#ec2a23"/>'),'433 terminus and 435, the end of the line'],
+ [4,sv(36,'<path d="M3 9h30" stroke="#9a6bd6" stroke-width="5" stroke-linecap="round"/><rect x="9" y="7.3" width="3.4" height="3.4" fill="#fff"/><rect x="17" y="7.3" width="3.4" height="3.4" fill="#fff"/><rect x="25" y="7.3" width="3.4" height="3.4" fill="#fff"/>'),'Named train loop'],
+ [17,sv(36,'<path d="M3 9h30" stroke="#77808f" stroke-width="3" stroke-linecap="round"/>'),'Employee line (staff only)'],
+ [17,sv(36,'<rect x="10" y="3" width="16" height="12" rx="2" fill="#1f6f6c" stroke="#35c9bd"/>'),'Trainyard'],
+ [15,sv(36,'<defs><radialGradient id="kab"><stop offset="0" stop-color="#ff8a3a"/><stop offset="1" stop-color="#ff3a1a" stop-opacity="0"/></radialGradient></defs><circle cx="18" cy="9" r="8.5" fill="url(#kab)"/>'),'The Abyss, at the centre'],
+ [1,sv(36,'<circle cx="18" cy="9" r="8.5" fill="#000" opacity=".8"/><circle cx="18" cy="9" r="5.6" fill="#fff"/><circle cx="18" cy="9" r="4.4" fill="#ffd400"/>'),'A crew. Tap for their route'],
+ [1,sv(36,'<rect x="5" y="3" width="26" height="12" rx="3" fill="#060606" stroke="#bbb" stroke-dasharray="2.5 2"/><text x="18" y="12.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" font-family="Overpass,sans-serif">?</text>'),'Placed by guesswork; its card says why'],
+ [1,sv(36,'<rect x="6" y="4" width="24" height="10" rx="2" fill="#ffd400"/>'),'Your note']
+];
+var keyp=document.getElementById('keyp');const bKey=document.getElementById('bKey');
+function keyHTML(){return KEY.filter(k=>k[0]<=CH).map(k=>'<li><i class="ki">'+k[1]+'</i><span>'+k[2]+'</span></li>').join('');}
+function setKey(open){keyp.hidden=!open;bKey.setAttribute('aria-expanded',String(open));if(open)keyp.querySelector('ul').innerHTML=keyHTML();try{localStorage.setItem('tangle-key',open?'1':'0');}catch(e){}}
+bKey.onclick=()=>setKey(keyp.hidden);document.getElementById('keyx').onclick=()=>setKey(false);
+try{if(localStorage.getItem('tangle-key')==='1')setKey(true);}catch(e){}
 document.getElementById('bTop').onclick=()=>{anim={t0:performance.now(),a:controls.target.clone(),b:V(0,-3,0),ca:camera.position.clone(),cb:V(0,120,.1)};};
 document.getElementById('bCarl').onclick=()=>{const o=crewObjs[0];if(o.g.visible)select('C:carl');};
 const bLab=document.getElementById('bLab');
-const LABS=['Labels: all','Labels: key','Labels: numbers','Labels: crew','Labels: off'];
+const LABS=['Labels: all','Labels: main','Labels: numbers','Labels: crew','Labels: off'];
 function relabel(){for(const e of document.querySelectorAll('#labels .lbl:not(.crew):not(.unote)')){if(e.dataset.full===undefined)e.dataset.full=e.textContent;const f=e.dataset.full;
  if(labMode===2){const m=f.match(/^\d+/),y=f.match(/^Yard ([A-Z])/);const sh=m?m[0]:y?y[1]:'';e.textContent=sh||f;e.classList.toggle('nos',!sh);}else{e.textContent=f;e.classList.remove('nos');}}}
 const setLab=()=>{for(let i=0;i<5;i++)stage.classList.toggle('lab'+i,i===labMode);bLab.textContent=LABS[labMode];relabel();};
@@ -770,7 +837,7 @@ function dotSel(line,n){const id='D:'+line+':'+n,L=LMAP[line];
  sel[id]={n,title:'Station '+n+' on '+L.name,kind:'Rule-based station: the book gives no specifics for this one',ch:Math.max(L.ch,ring?ring[1]:2),notes,col:L.col,pos:()=>L.pts[n-11]};return id;}
 
 /* loop */
-function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);css.setSize(w,h);for(const o of crewObjs)o.trail.material.resolution.set(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();inval();}
+function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);css.setSize(w,h);for(const o of crewObjs)o.trail.material.resolution.set(w,h);camera.aspect=w/h;if(w<600)camera.setViewOffset(w,h,0,-22,w,h);else camera.clearViewOffset();camera.updateProjectionMatrix();inval();}
 controls.addEventListener('change',inval);
 new ResizeObserver(size).observe(stage);
 controls.target.set(0,-3,0);

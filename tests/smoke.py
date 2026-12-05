@@ -73,6 +73,20 @@ async def main():
             await page.wait_for_function(ALL_CLEAR, timeout=20000)
         except Exception:
             problems.append('closing the walkthrough left lines faded')
+
+        # station-number cheat sheet: every entry lights up, and the key and side view open without errors
+        await page.click('#t-rules')
+        nums = await page.locator('[data-num]').evaluate_all('es=>es.map(e=>e.dataset.num)')
+        for k in nums:
+            await page.click('[data-num="%s"]' % k)
+            if not await page.locator('[data-num="%s"].on' % k).count():
+                problems.append('station number %s did not highlight' % k)
+        await page.click('[data-numclear]')
+        await page.click('#bKey')
+        if await page.locator('#keyp li').count() < 10:
+            problems.append('the key is missing symbols at the last chapter')
+        await page.click('#keyx')
+        await page.click('#bSide')
         await browser.close()
 
     print('walkthrough routes checked: %s' % ', '.join(modes))

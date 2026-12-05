@@ -16,10 +16,12 @@
       <button id="bCarl" title="Centre on Carl's party">Carl</button>
       <button id="bPlay" title="Play the routes through the book">Play</button>
       <button id="bTop" title="Look straight down">Top</button>
+      <button id="bSide" title="Look across the map from the side">Side</button>
       <button id="bReset" title="Reset view">Reset</button>
-      <button id="bLab" title="Cycle labels">Labels</button>
     </div>
-        <div class="note" id="hint">Drag to spin, pinch or scroll to zoom, tap a line or station.</div>
+    <div class="mapbtns"><button id="bKey" aria-expanded="false" aria-controls="keyp">Key</button><button id="bLab" title="Cycle labels">Labels</button></div>
+    <div id="keyp" class="keyp" hidden><div class="kh"><b>Key</b><button id="keyx" aria-label="Close the key">&times;</button></div><ul></ul></div>
+    <div class="note" id="hint">Drag to spin, pinch or scroll to zoom, tap a line or station.</div>
   </div>
   <div id="playbar" hidden><div class="pcapw"><b id="pch">Ch 1</b><span id="pcap"></span></div><div class="pctl"><select id="pcrew" aria-label="Whose route"></select><button id="pprev">Back</button><button id="pplay" class="pmain">Play</button><button id="pnext">Next</button><select id="pspeed" aria-label="Playback speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select><label><input type="checkbox" id="pfollow" checked> Follow</label><label><input type="checkbox" id="ptrail" checked> Trail</label><label><input type="checkbox" id="ppast"> Past my chapter</label><span id="pstep"></span><button id="pclose">Close</button></div></div>
   <aside>

@@ -41,6 +41,21 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
 .lbl.crew{font:400 13px/1.1 Bowlby,Impact,sans-serif;border:2px solid #fff;color:#fff;padding:4px 8px 3px;box-shadow:0 0 0 2px #000,0 4px 10px rgba(0,0,0,.85);z-index:2147480000!important}
 .lbl.yard{background:var(--teal);border-color:var(--tealb);color:#fff}
 .lbl.under{opacity:.15!important;transition:opacity .15s}
+.mapbtns{position:absolute;left:12px;bottom:10px;z-index:2;display:flex;gap:6px}
+.mapbtns button{background:#0b0b0b}
+#stage .note{left:auto;right:12px;max-width:calc(100% - 250px)}
+.keyp{position:absolute;left:12px;bottom:62px;z-index:3;width:min(310px,calc(100% - 24px));max-height:calc(100% - 84px);overflow:auto;background:rgba(8,8,8,.95);border:1px solid #3a3530;border-radius:10px;padding:6px 12px 8px;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+.kh{display:flex;align-items:center;justify-content:space-between;font:400 16px/1 Bowlby,Impact,sans-serif;color:var(--yel)}
+.kh button{min-height:36px;min-width:36px;padding:0;font-size:20px;border:0;background:none}
+.keyp ul{list-style:none;margin:2px 0 0;padding:0}
+.keyp li{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px;line-height:1.25;color:var(--ink)}
+.keyp .ki{flex:0 0 40px;display:flex;justify-content:center}
+.keyp svg{display:block}
+#stage.playing .mapbtns,#stage.playing .keyp{display:none}
+.nums li{display:flex;gap:10px;align-items:flex-start}
+.nums .nb{flex:0 0 auto;min-width:46px;max-width:96px;text-align:center;font:400 13px/1.15 Bowlby,Impact,sans-serif;background:#1c1912;border:1px solid #4a4230;color:#fff;padding:5px 6px 3px;border-radius:5px}
+.nums li.on{background:#1d1a0d;outline:2px solid var(--yel)}
+.nums li.on .nb{background:var(--yel);color:#000;border-color:var(--yel)}
 #stage.lab1 .lbl.line,#stage.lab1 .lbl.ring:not(.km),#stage.lab1 .lbl.minor{display:none}
 .lbl.km{color:var(--tealb)}
 #stage.lab2 .lbl.line,#stage.lab2 .lbl.ring,#stage.lab2 .lbl.nos{display:none}
@@ -133,8 +148,14 @@ button.sm{min-height:36px;padding:2px 12px;font-size:14px;margin:6px 0 2px}
   aside{border-left:0;border-top:3px solid var(--red)}
   h1{font-size:26px}
   header::before{width:90%}
-  .tools{flex-direction:row;top:8px;right:8px;flex-wrap:wrap;justify-content:flex-end}
+  .tools{flex-direction:row;top:6px;right:6px;left:6px;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .tools button{min-height:38px;min-width:0;padding:0 9px;font-size:14px;border-radius:9px}
   .note{display:none}
+  .mapbtns{left:8px;bottom:8px;gap:4px}
+  .mapbtns button{min-height:38px;padding:0 10px;font-size:14px;border-radius:9px}
+  #stage.playing .mapbtns{display:flex}
+  .keyp{left:8px;bottom:52px;width:calc(100% - 16px);max-height:calc(100% - 112px)}
+  .keyp li{font-size:13px;padding:3px 0}
   .ctrl{flex-basis:100%;padding:2px 6px}
   #stage{grid-row:1}
   #playbar{grid-row:2;align-self:auto;margin:0;border-radius:0;border-width:2px 0 0;box-shadow:none;padding:8px 10px}
