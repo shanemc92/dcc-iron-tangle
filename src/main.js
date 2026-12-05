@@ -335,6 +335,7 @@ const GUESS={
  'L:evisc':'Its route is never given; the loop drawn is a placeholder.',
  'L:fulvous':'Only mentioned in the book; the route drawn is invented.',
  'L:mango':'Only mentioned in the book; the route drawn is invented.',
+ 'emp-loop':'The book only says the employee line ends at 60 and loops back; the size and shape of the loop are my guess.',
  'C:baut':'His exact line to 433 isn\'t given; I\'ve put him on Azure.'
 };
 const PEOPLE=[
@@ -466,11 +467,15 @@ const yardPos=L=>pol(YR,yardAng(L),-2);
 LAY='emp';OWN='homeward';
 const empIds=EMP.map(([n,name,note])=>{const id='emp:'+n;NODES[id]={n,d:-60+(n===50?1.5:0),y:-3};addPoint(id,nodePos(id),.3,'#9aa4b4',17,{title:'Station '+name+' (employee line, Yard E)',kind:'Station',ch:n>18?18:17,notes:[[n>18?18:17,note]]},name,'minor');return id;});
 const EMPN=['emp:11','S12E','emp:13','emp:17','emp:18','S24E','S36E','S41E','S48E','emp:50','emp:58','S59E','S60'];
-const empPts=[yardPos('E'),pol(53,-60,-2.6),...EMPN.map(nodePos),pol(rn(64),-50,-3.3),pol(rn(70),-56,-3.4),pol(rn(64),-61,-3.3)];
+const empPts=[yardPos('E'),pol(53,-60,-2.6),...EMPN.map(nodePos)];
 let empCurve;
 {const c=new THREE.CatmullRomCurve3(empPts,false,'centripetal');empCurve=c;root.add(gate(new THREE.Mesh(TG(c,300,.2,6),mat('#77808f',.3)),17));
  const h=new THREE.Mesh(TG(c,120,.9,5),hitMat);h.userData.sel='L:homeward';root.add(gate(h,17));pick.push(h);
- sel['L:homeward']={title:'Employee line (Homeward Bound), Yard E',kind:'Staff-only line',ch:17,col:'#77808f',pos:()=>nodePos('S24E'),notes:[[17,'Staff line from Trainyard E: 11 up to 60, then a loop back. Short gaps, a ladder to a service hatch at every station. The Homeward Bound train is locked up, so the track is empty.'],[18,'Ghouls avoid it because it has no regular platforms.'],[21,'Station 60 links it to the other yards\' employee lines.'],[25,'Secret hatches from stairwell stations to this line keep defenders supplied.'],[32,'A mantaur boss turns up on it.']]};}
+ // the book only says the line 'ends at 60 and loops back': the loop's size and shape are my guess
+  {const P=nodePos('S60'),lc=new THREE.CatmullRomCurve3([P,pol(rn(63),-49,-3.2),pol(rn(68),-52,-3.4),pol(rn(67),-57,-3.4),pol(rn(62),-58,-3.2)],true,'centripetal');
+   GID='emp-loop';const lm=new THREE.Mesh(TG(lc,120,.2,6),mat('#77808f',.3));lm.material.transparent=true;lm.material.opacity=.5;root.add(gate(lm,17));GID=null;
+   const lh=new THREE.Mesh(TG(lc,60,.9,5),hitMat);lh.userData.sel='L:homeward';root.add(gate(lh,17));pick.push(lh);}
+ sel['L:homeward']={title:'Employee line (Homeward Bound), Yard E',kind:'Staff-only line',ch:17,col:'#77808f',pos:()=>nodePos('S24E'),notes:[[17,'Staff line from Trainyard E: 11 up to 60, then a loop back (the loop\'s size and shape are my guess). Short gaps, a ladder to a service hatch at every station. The Homeward Bound train is locked up, so the track is empty.'],[18,'Ghouls avoid it because it has no regular platforms.'],[21,'Station 60 links it to the other yards\' employee lines.'],[25,'Secret hatches from stairwell stations to this line keep defenders supplied.'],[32,'A mantaur boss turns up on it.']]};}
 
 LAY='base';OWN=null;
 /* named loops */
