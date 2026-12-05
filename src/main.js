@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {CSS2DRenderer,CSS2DObject} from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import {Line2} from 'three/examples/jsm/lines/Line2.js';
+import {LineMaterial} from 'three/examples/jsm/lines/LineMaterial.js';
+import {LineGeometry} from 'three/examples/jsm/lines/LineGeometry.js';
 {
 /* ---------- geometry helpers ---------- */
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -373,7 +376,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 stage.prepend(renderer.domElement);
 const css=new CSS2DRenderer({element:document.getElementById('labels')});
 const scene=new THREE.Scene();
-scene.fog=new THREE.Fog(0x070707,220,420);
+scene.fog=new THREE.Fog(0x050404,150,360);
 const camera=new THREE.PerspectiveCamera(45,1,0.5,700);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true;controls.maxDistance=280;controls.minDistance=6;
@@ -384,7 +387,8 @@ const root=new THREE.Group();scene.add(root);
 
 const gated=[]; // {obj, ch, until}
 let LAY='base',OWN=null,GID=null;const LBL={};
-const gate=(obj,ch,until=99)=>{gated.push({obj,ch,until,lay:LAY,own:OWN,gid:GID});return obj;};
+// fd: this object can be faded (it belongs to a line, or is a context circle); k/kt: current and target fade level
+const gate=(obj,ch,until=99)=>{gated.push({obj,ch,until,lay:LAY,own:OWN,gid:GID,fd:!!(OWN||LAY==='rings'||LAY==='km'),k:1,kt:1});return obj;};
 const pick=[]; // meshes with userData.sel
 const sel={};   // id -> {title,kind,ch,notes,pos(), col}
 const mat=(c,e=0.35,o=1)=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:e,roughness:.5,metalness:.1,transparent:o<1,opacity:o});
@@ -407,11 +411,18 @@ const LMAP={};
 const TG=(curve,...args)=>{const g=new THREE.TubeGeometry(curve,...args);g.userData.spec={pts:curve.points.map(p=>p.clone()),closed:curve.closed,type:curve.curveType,args};return g;};
 const casingMat=()=>new THREE.MeshBasicMaterial({color:0x000000});
 const dotGeo=new THREE.SphereGeometry(1,12,8);
+// soft neon halo around a line: additive, brightest down the middle of the tube and fading to nothing at its edges
+const glowMat=col=>{const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false});
+ // gR (distance from the Abyss) thins the glow in the crowded middle, where every line converges
+ m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 gN;\nvarying vec3 gV;\nvarying float gR;').replace('#include <begin_vertex>','#include <begin_vertex>\ngN=normalMatrix*normal;\ngV=-(modelViewMatrix*vec4(transformed,1.0)).xyz;\ngR=length(transformed.xz);');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 gN;\nvarying vec3 gV;\nvarying float gR;').replace('#include <opaque_fragment>','diffuseColor.a*=pow(abs(dot(normalize(gN),normalize(gV))),2.2)*mix(.3,1.,smoothstep(8.,32.,gR));\n#include <opaque_fragment>');};
+ m.customProgramCacheKey=()=>'tangle-glow';return m;};
 for(const L of LINES){
  LAY='lines';OWN=L.id;
  const {pts,endDeg}=lineFull(L);L.pts=pts;LMAP[L.id]=L;
  const curve=new THREE.CatmullRomCurve3(pts);
  const m=new THREE.Mesh(TG(curve,420,.24,8),mat(L.col,.55));root.add(gate(m,L.ch));
+ if(!GUESS['L:'+L.id])root.add(gate(new THREE.Mesh(TG(curve,220,.95,6),glowMat(L.col)),L.ch));
  const h=new THREE.Mesh(TG(curve,140,.9,5),hitMat);h.userData.sel='L:'+L.id;root.add(gate(h,L.ch));pick.push(h);
  const p435=pts[pts.length-1];L.end=pol(PIT-.05,endDeg,L.ye);
  const tail=new THREE.CatmullRomCurve3([p435,pol(6.9,endDeg,(p435.y+L.ye)/2),L.end]);
@@ -446,7 +457,7 @@ function addPoint(id,pos,r,col,ch,info,labText,cls){
 }
 const nodeLabels=[];LAY='stations';
 for(const[id,n]of Object.entries(NODES)){const o=addPoint(id,nodePos(id),.55,'#ffffff',n.ch,{title:n.title,kind:'Station',ch:n.ch,notes:n.notes,n:n.n},n.lab[0][1],'');nodeLabels.push([o,n.lab,id]);}
-for(const[line,n,ch,name,note]of STOPS){const id='stop:'+line+':'+n;addPoint(id,linePt(line,n),.32,LMAP[line].col,ch,{title:name+' ('+LMAP[line].name+')',kind:'Station',ch,notes:note?[[ch,note]]:[],n},name,'minor');}
+for(const[line,n,ch,name,note]of STOPS){OWN=line;const id='stop:'+line+':'+n;addPoint(id,linePt(line,n),.32,LMAP[line].col,ch,{title:name+' ('+LMAP[line].name+')',kind:'Station',ch,notes:note?[[ch,note]]:[],n},name,'minor');}OWN=null;
 for(const[id,s]of Object.entries(SPECIAL)){const o=addPoint(id,s.pos,.6,'#ffb000',s.ch,{title:s.title,kind:'Place',ch:s.ch,notes:s.notes},s.lab,'');if(s.lab2)nodeLabels.push([o,[[s.ch,s.lab],...s.lab2],id]);}
 
 /* employee line from Yard E */
@@ -454,7 +465,8 @@ const yardAng=L=>-60+('ABCDEFGHIJKLMNOPQ'.indexOf(L)-4)*21.18;
 const yardPos=L=>pol(YR,yardAng(L),-2);
 LAY='emp';OWN='homeward';
 const empIds=EMP.map(([n,name,note])=>{const id='emp:'+n;NODES[id]={n,d:-60+(n===50?1.5:0),y:-3};addPoint(id,nodePos(id),.3,'#9aa4b4',17,{title:'Station '+name+' (employee line, Yard E)',kind:'Station',ch:n>18?18:17,notes:[[n>18?18:17,note]]},name,'minor');return id;});
-const empPts=[yardPos('E'),pol(53,-60,-2.6),...['emp:11','S12E','emp:13','emp:17','emp:18','S24E','S36E','S41E','S48E','emp:50','emp:58','S59E','S60'].map(nodePos),pol(rn(64),-50,-3.3),pol(rn(70),-56,-3.4),pol(rn(64),-61,-3.3)];
+const EMPN=['emp:11','S12E','emp:13','emp:17','emp:18','S24E','S36E','S41E','S48E','emp:50','emp:58','S59E','S60'];
+const empPts=[yardPos('E'),pol(53,-60,-2.6),...EMPN.map(nodePos),pol(rn(64),-50,-3.3),pol(rn(70),-56,-3.4),pol(rn(64),-61,-3.3)];
 let empCurve;
 {const c=new THREE.CatmullRomCurve3(empPts,false,'centripetal');empCurve=c;root.add(gate(new THREE.Mesh(TG(c,300,.2,6),mat('#77808f',.3)),17));
  const h=new THREE.Mesh(TG(c,120,.9,5),hitMat);h.userData.sel='L:homeward';root.add(gate(h,17));pick.push(h);
@@ -531,6 +543,11 @@ LAY='abyss';
  for(let i=0;i<170;i++){const a=i*2.399,y=2.5-((i*37)%190)/10,p=pol(PIT-.05,a*57.3,y);const o=new THREE.Object3D();o.position.copy(p);o.lookAt(0,y,0);o.updateMatrix();por.setMatrixAt(i,o.matrix);}g.add(por);
  for(const y of[-1,-6,-11]){const c=new THREE.Mesh(new THREE.TorusGeometry(PIT-.35,.08,4,64),new THREE.MeshStandardMaterial({color:0x8a8f99}));c.rotation.x=Math.PI/2;c.position.y=y;g.add(c);}
  root.add(gate(g,15));
+ { // a soft fire-glow over the pit
+  const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),gr=x.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,130,50,.85)');gr.addColorStop(.3,'rgba(255,80,25,.4)');gr.addColorStop(.65,'rgba(255,50,15,.12)');gr.addColorStop(1,'rgba(255,40,10,0)');x.fillStyle=gr;x.fillRect(0,0,128,128);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.55}));sp.scale.setScalar(30);sp.position.set(0,-3,0);root.add(gate(sp,15)); }
  const h=new THREE.Mesh(new THREE.CylinderGeometry(PIT,PIT,20,16),hitMat);h.position.y=-7;h.userData.sel='abyss';root.add(gate(h,15));pick.push(h);
  sel.abyss=Object.assign({kind:'Place',col:'#ff5a1f',pos:()=>V(0,-4,0)},ABYSS);
  label('The Abyss','',V(0,3.5,0),15);
@@ -539,13 +556,17 @@ LAY='abyss';
 
 LAY='base';
 /* crew markers */
+// crew trails are fat dashed lines (a plain GL line is always 1 px wide)
+const trailGeo=pts=>{const a=new Float32Array(pts.length*3);pts.forEach((p,i)=>{a[i*3]=p.x;a[i*3+1]=p.y;a[i*3+2]=p.z;});const g=new LineGeometry();g.setPositions(a);return g;};
+function setTrail(o,pts){o.trail.material.linewidth=PL.on?3.5:2;o.trail.geometry.dispose();o.trail.geometry=trailGeo(pts);o.trail.computeLineDistances();}
 const pin=new THREE.ConeGeometry(.9,2.2,14);pin.rotateX(Math.PI);pin.translate(0,1.1,0);
 const crewObjs=CREW.map(C=>{const g=new THREE.Group();const m=new THREE.Mesh(pin,mat(C.col,.9));const s=new THREE.Mesh(sphere,mat(C.col,.9));s.scale.setScalar(C.big?1.1:.8);s.position.y=2.6;g.add(m,s);g.scale.setScalar(C.big?1.15:.85);root.add(g);
  const d=document.createElement('div');d.className='lbl crew';d.textContent=C.name;d.style.background=C.col;if(C.id==='carl'){d.style.color='#000';d.style.borderColor='#000';}const lo=new CSS2DObject(d);lo.position.y=4.2;g.add(lo);
- const trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:C.col,dashSize:.9,gapSize:.5}));trail.userData.noWarp=1;root.add(trail);
+ const trail=new Line2(trailGeo([V(0,0,0),V(0,0,0)]),new LineMaterial({color:C.col,linewidth:3.5,dashed:true,dashSize:1,gapSize:.55,transparent:true,opacity:.95}));trail.userData.noWarp=1;trail.frustumCulled=false;trail.computeLineDistances();root.add(trail);
  const h=new THREE.Mesh(sphere,hitMat);h.scale.setScalar(2.4);h.position.y=3;h.userData.sel='C:'+C.id;g.add(h);pick.push(h);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(1.7,.1,6,32),new THREE.MeshBasicMaterial({color:C.col,transparent:true,opacity:.9}));ring.rotation.x=Math.PI/2;ring.position.y=-.4;g.add(ring);
  sel['C:'+C.id]={title:C.name,kind:C.party?'When they split from Carl':'Where they go',ch:C.from||C.wps[0][0],col:C.col,notes:C.notes||C.wps.map(w=>[w[0],w[2]]),pos:()=>g.position};
- return {C,g,lo,trail,h};});
+ return {C,g,lo,trail,h,ring};});
 
 /* ---------- scaled-distance warp ---------- */
 const _v=new THREE.Vector3(),_m=new THREE.Matrix4(),_mi=new THREE.Matrix4();
@@ -576,11 +597,24 @@ const VIEW={...VDEF};
 let hiddenLines=new Set(),hiddenCrew=new Set();
 try{Object.assign(VIEW,JSON.parse(localStorage.getItem('tangle-view')||'{}'));hiddenLines=new Set(JSON.parse(localStorage.getItem('tangle-hl')||'[]'));hiddenCrew=new Set(JSON.parse(localStorage.getItem('tangle-hc')||'[]'));}catch(e){}
 const saveView=()=>{VIEW.lab=labMode;try{localStorage.setItem('tangle-view',JSON.stringify(VIEW));localStorage.setItem('tangle-hl',JSON.stringify([...hiddenLines]));localStorage.setItem('tangle-hc',JSON.stringify([...hiddenCrew]));}catch(e){}};
-const focusOwn=()=>{if(!VIEW.dim||!current)return null;if(current.startsWith('L:'))return current.slice(2);if(current.startsWith('D:'))return current.split(':')[1];return null;};
-function fade(obj,dim){
- if(obj.isCSS2DObject){obj.element.style.opacity=dim?.15:'';return;}
- obj.traverse(o=>{const m=o.material;if(!m||m===hitMat)return;if(!m.userData.b)m.userData.b={o:m.opacity,t:m.transparent};const b=m.userData.b,t=dim||b.t;if(m.transparent!==t){m.transparent=t;m.needsUpdate=true;}m.opacity=dim?b.o*.1:b.o;m.depthWrite=!dim;});
+const focusOwn=()=>{if(!current)return null;if(current.startsWith('L:'))return current.slice(2);if(current.startsWith('D:'))return current.split(':')[1];return null;};
+/* Fading. Level 1 is a line as drawn and GHOST is nearly gone; CTX is for the context circles. Levels ease towards
+   their target, so changing the focus cross-fades instead of snapping. */
+const GHOST=.12,CTX=.4;
+let fadeOn=false,lastF=0;
+function fade(obj,k){
+ if(obj.isCSS2DObject){obj.element.style.opacity=k<1?String(Math.max(.15,k*1.4)):'';return;}
+ obj.traverse(o=>{const m=o.material;if(!m||m===hitMat)return;if(!m.userData.b)m.userData.b={o:m.opacity,t:m.transparent,w:m.depthWrite};const b=m.userData.b,t=k<1||b.t;if(m.transparent!==t){m.transparent=t;m.needsUpdate=true;}m.opacity=b.o*k;m.depthWrite=k<1?false:b.w;});
 }
+// the lines kept at full strength: the selected one, and whatever the route being played is riding. null = fade nothing
+function litSet(){if(!VIEW.dim)return null;const s=new Set(PL.on&&PL.lit?PL.lit:[]),f=focusOwn();if(f)s.add(f);return s.size?s:null;}
+function refocus(){const lit=litSet();
+ for(const g of gated){if(!g.fd)continue;const kt=!lit?1:g.own?(lit.has(g.own)?1:g.lay==='dots'?.02:GHOST):CTX;
+  if(g.kt!==kt){g.kt=kt;if(still){g.k=kt;fade(g.obj,kt);}else fadeOn=true;}}
+ inval();}
+function fadeStep(t){const dt=Math.min(.1,(t-lastF)/1000);lastF=t;if(!fadeOn)return false;const a=1-Math.exp(-dt*10);let busy=false;
+ for(const g of gated){if(g.k===g.kt)continue;let k=g.k+(g.kt-g.k)*a;if(Math.abs(k-g.kt)<.01)k=g.kt;g.k=k;fade(g.obj,k);if(k!==g.kt)busy=true;}
+ fadeOn=busy;return true;}
 try{const s=+localStorage.getItem('tangle-ch2');if(s>=1&&s<=35)CH=s;}catch(e){}
 const chI=document.getElementById('ch'),chO=document.getElementById('cho'),pane=document.getElementById('pane');
 let NEWFROM=CH-1;const isNew=c=>c>NEWFROM&&c<=CH;
@@ -592,14 +626,15 @@ const crewAt=C=>{if(C.party){const k=lastIdx(CH);if(!apartI(k))return [];let a=k
 function apply(){
  chI.value=CH;chO.textContent=chName(CH);
  try{if(!(PL&&PL.on))localStorage.setItem('tangle-ch2',CH);}catch(e){}
- const fo=focusOwn();
  for(const g of gated){const isG=g.gid||(g.own&&GUESS['L:'+g.own]);const v=CH>=g.ch&&CH<=g.until&&VIEW[g.lay]!==0&&(g.lay!=='km'||!!VIEW.scaled)&&!(g.own&&hiddenLines.has(g.own))&&!(isG&&!VIEW.guess);
-  if(g.vis!==v){g.obj.visible=v;g.vis=v;}const d=!!(fo&&g.own&&g.own!==fo);if(g.dim!==d){fade(g.obj,d);g.dim=d;}}
+  if(g.vis!==v){g.obj.visible=v;g.vis=v;}}
+ refocus();
  setWarp(!!VIEW.scaled);{const sn=document.getElementById('scaleNote');if(sn)sn.textContent=VIEW.scaled?'stations spaced by the book\'s distances, compressed':'schematic, not to scale';}root.scale.y=VIEW.flat?.04:1;controls.autoRotate=!!VIEW.spin;
  for(const[o,lab,id]of nodeLabels){let t=lab[0][1];for(const[c,x]of lab)if(c<=CH)t=x;if(GUESS[id])t+=' ?';o.element.dataset.full=t;o.element.textContent=t;}
  relabel();
- for(const o of crewObjs){if(PL&&PL.on&&ctrlObjs().includes(o))continue;if(o.C.id==='carl'){o.lo.element.textContent=sel['C:carl'].title=partyName(apartAt(CH));}const w=crewAt(o.C);const on=w.length>0&&!!VIEW.crew&&!hiddenCrew.has(o.C.id);o.g.visible=on;o.lo.visible=on;o.trail.visible=on&&!!VIEW.trails;o.h.userData.off=!on;
-  if(on){const pts=w.map(x=>W(ref(x[1])).add(V(0,.4,0)));o.g.position.copy(pts[pts.length-1]);o.trail.geometry.dispose();o.trail.geometry=new THREE.BufferGeometry().setFromPoints(pts.length>1?pts:[pts[0],pts[0]]);o.trail.computeLineDistances();}}
+ document.getElementById('ptrail').checked=!!VIEW.trails;
+ for(const o of crewObjs){if(PL&&PL.on&&ctrlObjs().includes(o)){o.trail.visible=!!VIEW.trails&&o.g.visible;continue;}if(o.C.id==='carl'){o.lo.element.textContent=sel['C:carl'].title=partyName(apartAt(CH));}const w=crewAt(o.C);const on=w.length>0&&!!VIEW.crew&&!hiddenCrew.has(o.C.id);o.g.visible=on;o.lo.visible=on;o.trail.visible=on&&!!VIEW.trails;o.h.userData.off=!on;
+  if(on){const pts=w.map(x=>W(ref(x[1])).add(V(0,.4,0)));o.g.position.copy(pts[pts.length-1]);setTrail(o,pts.length>1?pts:[pts[0],pts[0]]);}}
  syncNotes();
  render();inval();
 }
@@ -648,7 +683,7 @@ function render(){
  }else if(tab==='view'){
   const T=(k,l)=>'<label class="tg"><input type="checkbox" data-v="'+k+'"'+(VIEW[k]?' checked':'')+'><span>'+l+'</span></label>';
   const lay=[['lines','Colored lines'],['named','Named trains'],['emp','Employee line'],['stations','Named stations'],['dots','Station dots (every 5th, stairwells, 433/435)'],['rings','Stairwell and terminus circles'],['yards','Trainyards'],['abyss','The Abyss'],['links','Portals and conveyor'],['hub','Station 60 links to every line (ch18)'],['guess','Things whose position is my guess (marked ?)']];
-  pane.innerHTML='<h3 style="margin-top:0">Map style</h3><div class="seg"><button data-flat="0" aria-pressed="'+!VIEW.flat+'">3D</button><button data-flat="1" aria-pressed="'+!!VIEW.flat+'">Flat map</button></div><div class="seg"><button data-scale="0" aria-pressed="'+!VIEW.scaled+'">Schematic</button><button data-scale="1" aria-pressed="'+!!VIEW.scaled+'">Scaled distance</button></div><p class="kind">'+(VIEW.scaled?'Stations are spaced by the book\'s distances on a log scale (teal circles mark 10, 100, 1,000 and 10,000 km from station 11), so stations 11-72 squeeze together and 72-101 becomes a long haul. A true linear scale would shrink 11-101 to under 1% of each line. Named trains and yards are not to scale. See the Rules tab for where the book\'s numbers clash.':'Even spacing for readability. Switch to Scaled distance to see how far apart stations really are.')+'</p>'+T('dim','Fade other lines when one is selected')+T('spin','Slow auto-spin')+
+  pane.innerHTML='<h3 style="margin-top:0">Map style</h3><div class="seg"><button data-flat="0" aria-pressed="'+!VIEW.flat+'">3D</button><button data-flat="1" aria-pressed="'+!!VIEW.flat+'">Flat map</button></div><div class="seg"><button data-scale="0" aria-pressed="'+!VIEW.scaled+'">Schematic</button><button data-scale="1" aria-pressed="'+!!VIEW.scaled+'">Scaled distance</button></div><p class="kind">'+(VIEW.scaled?'Stations are spaced by the book\'s distances on a log scale (teal circles mark 10, 100, 1,000 and 10,000 km from station 11), so stations 11-72 squeeze together and 72-101 becomes a long haul. A true linear scale would shrink 11-101 to under 1% of each line. Named trains and yards are not to scale. See the Rules tab for where the book\'s numbers clash.':'Even spacing for readability. Switch to Scaled distance to see how far apart stations really are.')+'</p>'+T('dim','Fade other lines when one is selected or a route is playing')+T('spin','Slow auto-spin')+
    '<h3>Show on the map</h3>'+lay.map(x=>T(...x)).join('')+(CH>=30?T('reveal','Ch 30 reveal: tubes and mirror tracks'):'')+
    '<h3>Crews</h3>'+T('crew','Crew pins')+T('trails','Crew trails')+CREW.filter(C=>(C.from||C.wps[0][0])<=CH).map(C=>'<label class="tg"><input type="checkbox" data-crew="'+C.id+'"'+(hiddenCrew.has(C.id)?'':' checked')+'><span><i class="dot" style="background:'+C.col+'"></i>'+esc(C.name)+'</span></label>').join('')+
    '<p class="src">The Labels button on the map cycles between all labels, key labels only, and none.</p>';
@@ -723,7 +758,7 @@ function dotSel(line,n){const id='D:'+line+':'+n,L=LMAP[line];
  sel[id]={n,title:'Station '+n+' on '+L.name,kind:'Rule-based station: the book gives no specifics for this one',ch:Math.max(L.ch,ring?ring[1]:2),notes,col:L.col,pos:()=>L.pts[n-11]};return id;}
 
 /* loop */
-function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);css.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();inval();}
+function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);css.setSize(w,h);for(const o of crewObjs)o.trail.material.resolution.set(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();inval();}
 controls.addEventListener('change',inval);
 new ResizeObserver(size).observe(stage);
 controls.target.set(0,-3,0);
@@ -774,13 +809,41 @@ function pathPts(r1,r2,via){const a=ref(r1),b=ref(r2);let pts=null;
  pts[0]=a.clone();pts[pts.length-1]=b.clone();return pts.map(p=>W(p).add(V(0,.4,0)));}
 const polyLen=pts=>{let l=0;for(let k=1;k<pts.length;k++)l+=pts[k].distanceTo(pts[k-1]);return Math.max(l,.001);};
 function along(seg,u){const target=u*seg.len;let acc=0;for(let k=1;k<seg.pts.length;k++){const d=seg.pts[k].distanceTo(seg.pts[k-1]);if(acc+d>=target)return{pos:seg.pts[k-1].clone().lerp(seg.pts[k],d?(target-acc)/d:1),k};acc+=d;}return{pos:seg.pts[seg.pts.length-1].clone(),k:seg.pts.length};}
-var PL={on:false,playing:false,mode:'carl',i:0,steps:[],speed:1,follow:true,past:false,userCh:1,segs:null,u:0,dur:1,dwell:0,trails:{}};
+var PL={on:false,playing:false,mode:'carl',i:0,steps:[],speed:1,follow:true,past:false,userCh:1,segs:null,u:0,dur:1,dwell:0,trails:{},lit:null};
 const pb=document.getElementById('playbar'),pcap=document.getElementById('pcap'),pch=document.getElementById('pch'),pstep=document.getElementById('pstep'),pcrew=document.getElementById('pcrew');
 const limitCh=()=>PL.past?35:PL.userCh;
 const crewObj=id=>crewObjs.find(o=>o.C.id===id);
 const ctrlObjs=()=>!PL.on?[]:PL.mode==='all'?crewObjs.filter(o=>!hiddenCrew.has(o.C.id)):PARTY.has(PL.mode)?[crewObj('carl'),crewObj('dk')]:[crewObj(PL.mode)];
 const baseC=()=>crewObj(PARTY.has(PL.mode)?'carl':PL.mode).C;
 const refAt=(C,c)=>{if(C.party)return apartAt(c)?C.wps[lastIdx(c)][1]:null;if(C.end&&c>C.end)return null;let r=null;for(const w of C.wps)if(w[0]<=c)r=w[1];return r;};
+/* Which lines is a leg of a route on? Used to keep those lines bright and fade the rest. A leg's line is the one the
+   route names, the one both ends share by number, or else the lines that run through both places. */
+const NODE_LINES={};
+{const add=(k,id)=>(NODE_LINES[k]||(NODE_LINES[k]=new Set())).add(id);
+ for(const L of LINES)for(const c of L.cps)if(typeof c==='string')add(c,L.id);
+ for(const N of NAMED)for(const c of N.pts)if(typeof c==='string')add(c,N.id);
+ for(const c of EMPN)add(c,'homeward');}
+function ownersOf(r){if(typeof r!=='string')return[];
+ if(r.startsWith('stop:'))return[r.split(':')[1]];
+ if(r.startsWith('N:'))return[r.split(':')[1]];
+ const l=lineOfRef(r);if(l)return LMAP[l]?[l]:[];
+ return[...(NODE_LINES[r]||[])];}
+function segOwn(r1,r2,via){
+ if(!via){const l1=lineOfRef(r1),l2=lineOfRef(r2);if(l1&&l1===l2&&LMAP[l1]&&nOf(r1)&&nOf(r2))via=l1;}
+ if(via)return[via==='emp'?'homeward':via];
+ const a=ownersOf(r1),b=ownersOf(r2),c=a.filter(x=>b.includes(x));
+ if(c.length)return c;
+ const at=[lineOfRef(r1),lineOfRef(r2)].filter(x=>x&&LMAP[x]);if(at.length)return at;
+ return a.length+b.length<=3?[...new Set([...a,...b])]:[];} // a change of line: light both, unless the place is a hub of many
+// the lines the leg that ends at step n rides (a pure mirror of segsFor, so it can be called any time)
+function ownersFor(n){const out=[];if(n<1||n>=PL.steps.length)return out;
+ if(PARTY.has(PL.mode)){const wi=PL.steps[n],a=CARL.wps[PL.steps[n-1]],b=CARL.wps[wi];out.push(...segOwn(a[1],b[1],VIA[wi]));
+  const d1=dkRef(a),d2=dkRef(b);if(d1!==d2&&(a[3]||b[3]))out.push(...segOwn(d1,d2,''));}
+ else if(PL.mode!=='all'){const C=crewObj(PL.mode).C;out.push(...segOwn(C.wps[PL.steps[n-1]][1],C.wps[PL.steps[n]][1],''));}
+ else{const c=PL.steps[n],cp=PL.steps[n-1];for(const o of ctrlObjs()){const r1=refAt(o.C,cp),r2=refAt(o.C,c);if(r1&&r2&&r1!==r2)out.push(...segOwn(r1,r2,''));}}
+ return out;}
+// when step i is shown: its own leg if it rides a line, else the nearest leg before it that did, else the next one that does
+function litFor(i){let o=ownersFor(i);for(let k=i-1;!o.length&&k>=1;k--)o=ownersFor(k);for(let k=i+1;!o.length&&k<PL.steps.length;k++)o=ownersFor(k);return new Set(o);}
 function buildSteps(){if(PL.mode==='all'){const st=new Set();for(const C of CREW)for(const w of C.wps)if(w[0]<=limitCh())st.add(w[0]);PL.steps=[...st].sort((x,y)=>x-y);}
  else{const C=baseC();PL.steps=C.wps.map((w,i)=>i).filter(i=>C.wps[i][0]<=limitCh());}}
 const stepCh=i=>PL.mode==='all'?PL.steps[i]:baseC().wps[PL.steps[i]][0];
@@ -794,7 +857,7 @@ function segsFor(n){if(PARTY.has(PL.mode)){const wi=PL.steps[n],wp=PL.steps[n-1]
  return out;}
 function placePin(o,p){o.g.visible=true;o.lo.visible=true;o.h.userData.off=false;o.g.position.copy(p);}
 function hidePin(o){o.g.visible=false;o.lo.visible=false;o.trail.visible=false;o.h.userData.off=true;}
-function drawTrail(o,pts){o.trail.visible=!!VIEW.trails&&o.g.visible;o.trail.geometry.dispose();o.trail.geometry=new THREE.BufferGeometry().setFromPoints(pts&&pts.length>1?pts:[V(0,0,0),V(0,0,0)]);o.trail.computeLineDistances();}
+function drawTrail(o,pts){o.trail.visible=!!VIEW.trails&&o.g.visible;setTrail(o,pts&&pts.length>1?pts:[V(0,0,0),V(0,0,0)]);}
 /* the party pins: one pin while together, Carl + Donut & Katia while apart */
 function partyVis(apart){const dk=crewObj('dk'),cl=crewObj('carl');cl.lo.element.textContent=partyName(apart);const on=apart&&!!VIEW.crew&&!hiddenCrew.has('dk');if(on){dk.g.visible=true;dk.lo.visible=true;dk.h.userData.off=false;}else hidePin(dk);if(!apart)PL.trails.dk=[];inval();}
 const apartStep=i=>PARTY.has(PL.mode)?apartI(PL.steps[i]):false;
@@ -803,7 +866,7 @@ function showStep(i){const c=stepCh(i);if(PL.mode==='all')crewObj('carl').lo.ele
 function followTo(p,smooth){const tg=p.clone();tg.y*=root.scale.y;if(smooth){const off=camera.position.clone().sub(controls.target);controls.target.lerp(tg,.06);camera.position.copy(controls.target).add(off);}
  else{const dir=camera.position.clone().sub(controls.target).normalize(),d=Math.min(camera.position.distanceTo(controls.target),PL.mode==='all'?90:45);anim={t0:performance.now(),a:controls.target.clone(),b:tg,ca:camera.position.clone(),cb:tg.clone().add(dir.multiplyScalar(d))};}}
 function focusPin(){if(PARTY.has(PL.mode)){const dk=crewObj('dk');return (PL.mode==='dk'&&dk.g.visible?dk:crewObj('carl')).g.position;}const o=PL.mode==='all'?(crewObj('carl').g.visible?crewObj('carl'):ctrlObjs().find(x=>x.g.visible)):crewObj(PL.mode);return o&&o.g.visible?o.g.position:null;}
-function jumpTo(i){PL.i=i;PL.segs=null;PL.dwell=0;PL.trails={};
+function jumpTo(i){PL.i=i;PL.segs=null;PL.dwell=0;PL.trails={};PL.lit=litFor(i);refocus();
  if(PARTY.has(PL.mode)){const cl=crewObj('carl'),dk=crewObj('dk'),w0=CARL.wps[PL.steps[0]];let tr=[W(ref(w0[1])).add(V(0,.4,0))],dt=[];
   for(let k=1;k<=i;k++){for(const sg of segsFor(k)){if(sg.o===cl)tr=tr.concat(sg.pts);else dt=dt.concat(sg.pts);}if(!apartStep(k))dt=[];}
   PL.trails.carl=tr;placePin(cl,tr[tr.length-1]);drawTrail(cl,tr);placePin(dk,W(ref(dkRef(CARL.wps[PL.steps[i]]))).add(V(0,.4,0)));PL.trails.dk=dt;partyVis(apartStep(i));if(apartStep(i))drawTrail(dk,dt.length?dt:[dk.g.position.clone()]);}
@@ -814,14 +877,14 @@ function jumpTo(i){PL.i=i;PL.segs=null;PL.dwell=0;PL.trails={};
  showStep(i);const fp=focusPin();if(PL.follow&&fp)followTo(fp,false);inval();}
 function startStep(){const n=PL.i+1;if(n>=PL.steps.length){PL.playing=false;setPlayBtn();const C=PL.mode==='all'?null:crewObj(PL.mode).C;const last=PL.mode==='all'?Math.max(...CREW.flatMap(x=>x.wps.map(w=>w[0]))):C.wps[C.wps.length-1][0];
   pcap.textContent=last<=limitCh()?'The end of this route.':'That\'s as far as '+chName(PL.userCh)+'. Tick "Past my chapter" or move the slider to keep going.';return;}
- PL.i=n;showStep(n);const sg=segsFor(n);if(PARTY.has(PL.mode)){partyVis(apartStep(n-1)||apartStep(n));const dk=crewObj('dk');if(dk.g.visible&&!sg.some(x=>x.o===dk))dk.g.position.copy(W(ref(dkRef(CARL.wps[PL.steps[n]]))).add(V(0,.4,0)));}if(!sg.length){PL.segs=null;PL.dwell=0;inval();return;}
+ PL.i=n;{const ow=ownersFor(n);if(ow.length){PL.lit=new Set(ow);refocus();}}showStep(n);const sg=segsFor(n);if(PARTY.has(PL.mode)){partyVis(apartStep(n-1)||apartStep(n));const dk=crewObj('dk');if(dk.g.visible&&!sg.some(x=>x.o===dk))dk.g.position.copy(W(ref(dkRef(CARL.wps[PL.steps[n]]))).add(V(0,.4,0)));}if(!sg.length){PL.segs=null;PL.dwell=0;inval();return;}
  PL.segs=sg;PL.u=0;PL.dur=PL.mode==='all'?2.6:Math.max(1,Math.min(5,sg[0].len/9));}
 function setPlayBtn(){document.getElementById('pplay').textContent=PL.playing?'Pause':'Play';}
 function fillCrew(){const lim=limitCh(),opts=CREW.filter(C=>(C.from||C.wps[0][0])<=lim).map(C=>[C.id,C.id==='carl'&&lim>=14?'Carl':C.name]);opts.push(['all','Everyone at once']);
  if(!opts.some(o=>o[0]===PL.mode))PL.mode='carl';pcrew.innerHTML=opts.map(([v,t])=>'<option value="'+v+'"'+(v===PL.mode?' selected':'')+'>'+esc(t)+'</option>').join('');}
 function restart(play){buildSteps();if(!PL.steps.length){pcap.textContent='Nothing to play yet.';return;}apply();jumpTo(0);PL.playing=play;setPlayBtn();}
 function openPlayer(){PL.on=true;PL.userCh=CH;current='';pb.hidden=false;stage.classList.add('playing');document.body.classList.add('playing');fillCrew();restart(true);document.getElementById('bPlay').textContent='Stop';}
-function closePlayer(){PL.on=false;PL.trails={};PL.playing=false;PL.segs=null;pb.hidden=true;stage.classList.remove('playing');document.body.classList.remove('playing');document.getElementById('bPlay').textContent='Play';for(const o of crewObjs)o.g.children[1].position.y=2.6;CH=PL.userCh;NEWFROM=CH-1;apply();}
+function closePlayer(){PL.on=false;PL.lit=null;PL.trails={};PL.playing=false;PL.segs=null;pb.hidden=true;stage.classList.remove('playing');document.body.classList.remove('playing');document.getElementById('bPlay').textContent='Play';for(const o of crewObjs){o.g.children[1].position.y=2.6;o.ring.scale.setScalar(1);}CH=PL.userCh;NEWFROM=CH-1;apply();}
 document.getElementById('bPlay').onclick=()=>PL.on?closePlayer():openPlayer();
 document.getElementById('pplay').onclick=()=>{if(!PL.playing&&!PL.segs&&PL.i+1>=PL.steps.length)jumpTo(0);PL.playing=!PL.playing;setPlayBtn();inval();};
 document.getElementById('pprev').onclick=()=>{PL.playing=false;setPlayBtn();jumpTo(Math.max(0,PL.i-1));};
@@ -829,6 +892,7 @@ document.getElementById('pnext').onclick=()=>{PL.playing=false;setPlayBtn();jump
 document.getElementById('pclose').onclick=closePlayer;
 document.getElementById('pspeed').onchange=e=>{PL.speed=+e.target.value;};
 document.getElementById('pfollow').onchange=e=>{PL.follow=e.target.checked;};
+document.getElementById('ptrail').onchange=e=>{VIEW.trails=e.target.checked?1:0;saveView();apply();};
 document.getElementById('ppast').onchange=e=>{PL.past=e.target.checked;fillCrew();buildSteps();if(PL.i>=PL.steps.length)jumpTo(Math.max(0,PL.steps.length-1));else pstep.textContent=(PL.i+1)+' / '+PL.steps.length;};
 pcrew.onchange=e=>{PL.mode=e.target.value;restart(PL.playing);};
 let lastT=0;
@@ -840,12 +904,12 @@ function playTick(t){const dt=Math.min(.1,(t-lastT)/1000);lastT=t;if(!PL.on||!PL
  if(PL.u>=1){for(const sg of PL.segs)PL.trails[sg.o.C.id]=(PL.trails[sg.o.C.id]||[]).concat(sg.pts);PL.segs=null;PL.dwell=0;if(PARTY.has(PL.mode))partyVis(apartStep(PL.i));}
  return true;}
 function tick(t){
- const playing=playTick(t);
+ const playing=playTick(t),fading=fadeStep(t);
  if(anim){const k=Math.min(1,(t-anim.t0)/700),e=k<.5?2*k*k:1-(-2*k+2)**2/2;controls.target.lerpVectors(anim.a,anim.b,e);camera.position.lerpVectors(anim.ca,anim.cb,e);if(k>=1)anim=null;needs=true;}
  const moved=controls.update();
  const pulsing=pulseStep(t);
- if(playing&&!still)for(const o of ctrlObjs())o.g.children[1].position.y=2.6+Math.sin(t/300+o.C.id.length)*.35;
- if(moved||needs||playing||pulsing){renderer.render(scene,camera);css.render(scene,camera);needs=false;}
+ if(playing&&!still)for(const o of ctrlObjs()){o.g.children[1].position.y=2.6+Math.sin(t/300+o.C.id.length)*.35;o.ring.scale.setScalar(1+.14*Math.sin(t/260+o.C.id.length));}
+ if(moved||needs||playing||pulsing||fading){renderer.render(scene,camera);css.render(scene,camera);needs=false;}
  requestAnimationFrame(tick);
 }
 document.getElementById('load').remove();

@@ -13,9 +13,9 @@ An unofficial fan project. See [Disclaimer](#disclaimer).
 ## What it does
 
 - **Chapter slider.** Every line, station, note and crew position is tagged with the chapter that first reveals it, from chapter 1 to the epilogue. Move the slider, or use - and +, and the map and every tab update together. Notes from later chapters show only as a count ("3 more notes unlock in later chapters"). Your chapter is remembered.
-- **A 3D map you can read.** Lines spiral in towards the Abyss at the centre, starting at station 11 on the outside and counting inwards, with dots for every fifth station, rings for the stairwell stations and labels for the named ones. Drag to spin, pinch or scroll to zoom, and tap a line, station, yard or crew pin to open its card. **Top** looks straight down, **Carl** centres on the party and **Reset** puts everything back to the defaults.
+- **A 3D map you can read.** Lines spiral in towards the Abyss at the centre, starting at station 11 on the outside and counting inwards, with dots for every fifth station, rings for the stairwell stations and labels for the named ones. Every line has a soft neon glow, thinned out towards the centre where they crowd together. Drag to spin, pinch or scroll to zoom, and tap a line, station, yard or crew pin to open its card. **Top** looks straight down, **Carl** centres on the party and **Reset** puts everything back to the defaults.
 - **New this chapter.** Step forward a chapter and anything new glows on the map for a few seconds, gets a **New** tag in every tab, and is listed at the top of the Story tab so you can tap straight to it.
-- **Play the routes.** **Play** animates a crew's journey stop by stop, with a caption for each step. Pick one crew or **Everyone at once**, change the speed, follow the pin with the camera, and step back or forward. It stops at your chapter unless you tick **Past my chapter**. If a group splits up, its members show as separate pins until they meet again.
+- **Play the routes.** **Play** animates a crew's journey stop by stop, with a caption for each step. Pick one crew or **Everyone at once**, change the speed, follow the pin with the camera, and step back or forward. It stops at your chapter unless you tick **Past my chapter**. If a group splits up, its members show as separate pins until they meet again. The lines the crew is riding stay bright while every other line fades back, so the route is easy to follow; the path so far is a bold dashed trail, and a ring marks the pin. The play bar has a **Trail** switch for that trail (it is the same as **Crew trails** in the **View** tab). Selecting a line fades the rest the same way, and the fading can be switched off in the **View** tab.
 - **Two scales.** **Schematic** spaces stations evenly so you can read it. **Scaled distance** spaces them by the travel times and distances the book gives, on a log scale, with rings at 10, 100, 1,000 and 10,000 km. The Rules tab explains where the book's numbers do not add up.
 - **Honest about guesses.** The book gives station numbers, transfers and some distances, but no map. Anything placed without the book saying where gets a **?** on its label and a dashed outline, and its card says what is guessed and why. The View tab can hide all of them.
 - **Your notes.** Add a note to any station, line or crew from its card. Notes show as yellow tags on the map and as a list in the Story tab, with **Copy all notes** to get them out.
@@ -29,10 +29,10 @@ An unofficial fan project. See [Disclaimer](#disclaimer).
 | Info | The card for whatever you tapped: what it is, when it first appears, the train type for a line, every fact so far, any guess flagged, and your note. |
 | Lines | Every colored line and named train with its train type. Search, tap to select, or untick to hide. |
 | People | Who is who, with the chapter they first appear, their role, notes on what they do and say, and a button to show them on the map. |
-| View | 3D or flat, schematic or scaled, which layers and crews to show, fading other lines when one is selected, and a slow auto-spin. |
+| View | 3D or flat, schematic or scaled, which layers and crews to show, fading other lines when one is selected or a route is playing, and a slow auto-spin. |
 | Rules | How the Tangle works as learned so far, plus a continuity check that flags where the book pays something off, never explains it, or contradicts itself. |
 
-![Playing the party's route at chapter 7, with the walkthrough bar over the map](docs/walkthrough.jpg)
+![Playing the party's route at chapter 5: the Yellow line they are riding stays bright and the other lines fade back, with the walkthrough bar over the map](docs/walkthrough.jpg)
 
 ## On a phone
 
@@ -88,7 +88,7 @@ pip install playwright && playwright install chromium
 python3 tests/smoke.py
 ```
 
-The test opens the page in headless Chromium and steps through every chapter on every tab. It fails if any tab shows a chapter tag later than the slider, then plays every walkthrough route to the end and fails on any script error.
+The test opens the page in headless Chromium and steps through every chapter on every tab. It fails if any tab shows a chapter tag later than the slider, then plays every walkthrough route to the end and fails on any script error. It also checks that playing a route fades the lines it is not riding and that closing the walkthrough brings them back.
 
 The CI workflow runs the shared static checks: a gitleaks scan, no off-origin scripts or stylesheets, and a CSP meta tag in `index.html`.
 

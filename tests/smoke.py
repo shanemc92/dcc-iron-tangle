@@ -3,7 +3,8 @@
 Loads the page in headless Chromium and checks that:
   - it loads without script errors,
   - no tab ever shows a chapter tag later than the chapter slider (spoiler gate),
-  - every walkthrough route plays to the end without errors.
+  - every walkthrough route plays to the end without errors,
+  - while a route plays, the lines it is not riding fade out, and they come back when it closes.
 
     pip install playwright && playwright install chromium
     python3 tests/smoke.py            # set CHROME=/path/to/chrome to use a system browser
@@ -19,6 +20,10 @@ from playwright.async_api import async_playwright
 PAGE = (pathlib.Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 TABS = ['story', 'info', 'key', 'people', 'view', 'rules']
 TAGS = "()=>[...document.querySelectorAll('#pane b,#pane .chp,#pane h3')].map(e=>e.textContent)"
+# Faded lines show up in the DOM as an inline opacity on their label (a clear label has none)
+_OP = "const op=n=>{const e=[...document.querySelectorAll('#labels .lbl.line')].find(x=>x.dataset.full===n);return e?e.style.opacity:null;};"
+RIDING = "()=>{" + _OP + "return op('Yellow')===''&&op('Red')!==null&&op('Red')!==''&&parseFloat(op('Red'))<.3;}"
+ALL_CLEAR = "()=>[...document.querySelectorAll('#labels .lbl.line')].every(e=>e.style.opacity==='')"
 
 
 async def main():
@@ -55,7 +60,19 @@ async def main():
                 await page.click('#pnext')
             if not (await page.inner_text('#pstep')).startswith('%d /' % total):
                 problems.append('walkthrough %s did not reach the end' % mode)
+        # Carl's third stop rides Yellow: Red's label must fade out, Yellow's stay clear, and closing restores both
+        await page.select_option('#pcrew', 'carl')
+        for _ in range(2):
+            await page.click('#pnext')
+        try:
+            await page.wait_for_function(RIDING, timeout=20000)
+        except Exception:
+            problems.append('route play did not fade the lines it is not riding')
         await page.click('#pclose')
+        try:
+            await page.wait_for_function(ALL_CLEAR, timeout=20000)
+        except Exception:
+            problems.append('closing the walkthrough left lines faded')
         await browser.close()
 
     print('walkthrough routes checked: %s' % ', '.join(modes))
