@@ -1,0 +1,21 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    uses: shanemc92/.github/.github/workflows/static-checks.yml@main
+    # Two escape hatches, both of which should stay unused here:
+    #
+    #   skip-csp-check: true    index.html has no CSP meta tag
+    #   allow-off-origin: true  the page loads a script or stylesheet from
+    #                           another origin
+    #
+    # index.html ships a CSP and inlines everything it needs (three.js, fonts,
+    # styles), so a failure here means something was added that should not
+    # have been.

@@ -1,0 +1,14 @@
+{
+  "name": "dcc-iron-tangle",
+  "version": "1.0.0",
+  "description": "Spoiler-gated 3D map of the Iron Tangle, floor 4 of Dungeon Crawler Carl book 3",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "python3 build.py"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "three": "0.160.0"
+  }
+}
